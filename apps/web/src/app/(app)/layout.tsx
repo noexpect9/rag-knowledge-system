@@ -8,10 +8,10 @@ import { AuthProvider } from '@/components/providers/auth-provider';
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <AuthProvider>
-      <div className="h-screen overflow-hidden bg-[#eef2f7] p-2.5 md:p-3">
+      <div className="h-screen overflow-hidden p-2.5 md:p-3">
         <div className="flex h-full gap-2.5 md:gap-3">
           <AppSidebar />
-          <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_8px_30px_rgba(15,23,42,0.05)]">
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1.5rem] border border-white/70 bg-white/95 shadow-[0_28px_80px_-32px_rgba(15,23,42,0.32)] backdrop-blur-xl">
             {children}
           </div>
         </div>

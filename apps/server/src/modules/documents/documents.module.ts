@@ -7,6 +7,7 @@ import { extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { diskStorage } from 'multer';
 import { DocumentsController } from './documents.controller';
+import { ProcessingModule } from '../processing/processing.module';
 import { DocumentsService } from './documents.service';
 
 const ALLOWED_MIME_TYPES: Record<string, readonly string[]> = {
@@ -21,6 +22,7 @@ const ALLOWED_MIME_TYPES: Record<string, readonly string[]> = {
 @Module({
   imports: [
     ConfigModule,
+    ProcessingModule,
     MulterModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {

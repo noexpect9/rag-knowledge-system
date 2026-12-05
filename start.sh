@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RAG 智能知识库问答系统 —— 一键启动脚本
+# 多格式文档知识库问答系统 —— 一键启动脚本
 # 用法：./start.sh [--skip-deps]
 #   --skip-deps   跳过 pnpm install / prisma generate / migrate（提速）
 

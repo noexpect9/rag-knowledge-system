@@ -2,7 +2,7 @@
   "name": "rag-knowledge-system",
   "version": "0.1.0",
   "private": true,
-  "description": "基于检索增强生成（RAG）的智能知识库问答系统",
+  "description": "多格式文档知识库问答系统",
   "packageManager": "pnpm@10.33.0",
   "engines": {
     "node": ">=22"

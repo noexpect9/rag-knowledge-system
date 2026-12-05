@@ -86,3 +86,58 @@ export const apiPatch = <T>(path: string, body: unknown): Promise<T> =>
 
 export const apiDelete = <T>(path: string): Promise<T> =>
   apiRequest<T>(path, { method: 'DELETE' });
+
+/**
+ * 消费后端 SSE 流式问答。每个 data 行是 ChatStreamEvent JSON。
+ * 不能在服务端组件调用，仅供浏览器客户端使用。
+ */
+export async function streamChat(
+  body: unknown,
+  onEvent: (event: import('@rag/shared').ChatStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/chat/completions`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!response.ok || !response.body) {
+    const raw = await response.text().catch(() => '');
+    let message = `请求失败（HTTP ${response.status}）`;
+    try {
+      const parsed = JSON.parse(raw) as { message?: string };
+      if (parsed.message) message = parsed.message;
+    } catch {
+      // 保留默认错误提示
+    }
+    throw new ApiError(message, -1, response.status);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split('\n\n');
+    buffer = events.pop() ?? '';
+
+    for (const chunk of events) {
+      for (const line of chunk.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data) continue;
+        try {
+          onEvent(JSON.parse(data) as import('@rag/shared').ChatStreamEvent);
+        } catch {
+          // 忽略不完整事件
+        }
+      }
+    }
+  }
+}

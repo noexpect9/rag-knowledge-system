@@ -7,32 +7,50 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type {
   Document as DocumentModel,
+  DocumentTask as DocumentTaskModel,
   KnowledgeBase as KnowledgeBaseModel,
   Prisma,
 } from '@prisma/client';
-import type { AuthUser, Document, PaginatedResult } from '@rag/shared';
+import type {
+  AuthUser,
+  Document,
+  DocumentTask,
+  PaginatedResult,
+} from '@rag/shared';
 import { DocumentUploadLimits, UserRole } from '@rag/shared';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, rename, unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
-import {
-  basename,
-  dirname,
-  extname,
-  join,
-  relative,
-  resolve,
-  sep,
-} from 'node:path';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import {
   resolvePagination,
   toPaginatedResult,
 } from '../../common/utils/pagination';
 import { PrismaService } from '../../prisma/prisma.service';
+import { normalizeOriginalName } from '../../common/utils/filename';
+import { DocumentProcessingService } from '../processing/document-processing.service';
 import type { DocumentListQueryDto } from './dto/document-list-query.dto';
 
-function toDocument(model: DocumentModel): Document {
+function toTask(model: DocumentTaskModel): DocumentTask {
+  return {
+    id: model.id,
+    documentId: model.documentId,
+    status: model.status,
+    progress: model.progress,
+    errorMessage: model.errorMessage,
+    attempts: model.attempts,
+    createdAt: model.createdAt.toISOString(),
+    updatedAt: model.updatedAt.toISOString(),
+  };
+}
+
+type DocumentWithMeta = DocumentModel & {
+  _count?: { chunks: number };
+  tasks?: DocumentTaskModel[];
+};
+
+function toDocument(model: DocumentWithMeta): Document {
   return {
     id: model.id,
     knowledgeBaseId: model.knowledgeBaseId,
@@ -45,6 +63,8 @@ function toDocument(model: DocumentModel): Document {
     errorMessage: model.errorMessage,
     createdAt: model.createdAt.toISOString(),
     updatedAt: model.updatedAt.toISOString(),
+    chunkCount: model._count?.chunks ?? 0,
+    task: model.tasks?.[0] ? toTask(model.tasks[0]) : null,
   };
 }
 
@@ -60,6 +80,7 @@ export class DocumentsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly processing: DocumentProcessingService,
     config: ConfigService,
   ) {
     this.uploadDir = config.getOrThrow<string>('app.upload.dir');
@@ -70,9 +91,7 @@ export class DocumentsService {
     knowledgeBaseId: string,
     file: Express.Multer.File,
   ): Promise<Document> {
-    const originalName = basename(
-      file.originalname.replaceAll('\\', '/'),
-    ).replaceAll('\0', '');
+    const originalName = normalizeOriginalName(file.originalname);
 
     try {
       if (!originalName) {
@@ -105,6 +124,7 @@ export class DocumentsService {
             checksum,
           },
         });
+        await this.processing.enqueue(created.id);
         return toDocument(created);
       } catch (error) {
         await unlink(targetPath).catch(() => undefined);
@@ -144,6 +164,10 @@ export class DocumentsService {
         orderBy: { createdAt: 'desc' },
         skip,
         take,
+        include: {
+          _count: { select: { chunks: true } },
+          tasks: { orderBy: { createdAt: 'desc' }, take: 1 },
+        },
       }),
     ]);
 
@@ -151,7 +175,35 @@ export class DocumentsService {
   }
 
   async findOne(user: AuthUser, id: string): Promise<Document> {
-    return toDocument(await this.getAccessibleDocument(user, id));
+    const document = await this.getAccessibleDocument(user, id);
+    const [withMeta, task] = await Promise.all([
+      this.prisma.document.findUniqueOrThrow({
+        where: { id: document.id },
+        include: { _count: { select: { chunks: true } } },
+      }),
+      this.processing.latestTask(document.id),
+    ]);
+    return toDocument({ ...withMeta, tasks: task ? [task] : [] });
+  }
+
+  /** 重新处理：允许失败/已完成文档重新解析，处理中拒绝重复提交 */
+  async reprocess(user: AuthUser, id: string): Promise<{ success: boolean }> {
+    const document = await this.getAccessibleDocument(user, id);
+    if (document.status === 'PROCESSING') {
+      throw new BadRequestException('文档正在处理中，请稍后再试');
+    }
+    await this.prisma.document.update({
+      where: { id: document.id },
+      data: { status: 'UPLOADED', errorMessage: null },
+    });
+    await this.processing.enqueue(document.id);
+    return { success: true };
+  }
+
+  async findTask(user: AuthUser, id: string): Promise<DocumentTask | null> {
+    const document = await this.getAccessibleDocument(user, id);
+    const task = await this.processing.latestTask(document.id);
+    return task ? toTask(task) : null;
   }
 
   async remove(user: AuthUser, id: string): Promise<{ success: boolean }> {

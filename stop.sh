@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RAG 智能知识库问答系统 —— 一键停止脚本
+# 多格式文档知识库问答系统 —— 一键停止脚本
 # 停止前后端 dev 服务（可选停止 PostgreSQL / Redis）
 
 set -euo pipefail

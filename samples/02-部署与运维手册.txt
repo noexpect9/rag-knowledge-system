@@ -1,0 +1,55 @@
+多格式文档知识库问答系统 · 部署与运维手册
+版本：v1.0
+更新时间：2026 年 12 月
+
+一、环境要求
+1. Node.js 22 及以上版本，推荐 Node.js 24。
+2. pnpm 10.x。
+3. PostgreSQL 16，并安装 pgvector 扩展。
+4. Redis 7，当前主要用于健康检查和后续任务队列。
+5. 可访问 Embedding 与对话模型 API 的网络环境。
+
+二、安装步骤
+1. 在项目根目录执行 pnpm install。
+2. 复制 .env.example 为 .env，填写 DATABASE_URL、JWT_SECRET、EMBEDDING_API_KEY、LLM_API_KEY。
+3. 执行 pnpm --filter @rag/server prisma:migrate 创建数据库表。
+4. 执行 pnpm --filter @rag/server prisma:seed 写入演示账号。
+5. 执行 pnpm dev 启动前后端。
+
+三、默认地址
+前端：http://localhost:3000
+后端：http://localhost:3001/api/v1
+健康检查：GET http://localhost:3001/api/v1/health
+
+四、演示账号
+管理员：admin@example.com / Admin@123456
+普通用户：demo@example.com / Demo@123456
+生产环境必须修改默认密码和 JWT_SECRET。
+
+五、关键配置
+DATABASE_URL：PostgreSQL 连接地址。
+JWT_SECRET：JWT 签名密钥，不能为空。
+EMBEDDING_BASE_URL：OpenAI 兼容的 Embedding 接口地址。
+EMBEDDING_MODEL：默认 text-embedding-v3。
+EMBEDDING_DIMENSION：默认 1024，必须与数据库 vector(1024) 一致。
+LLM_BASE_URL：对话模型接口地址。
+LLM_MODEL：默认 deepseek-v4.1-flash。
+CHUNK_SIZE：分块目标长度，默认 800。
+CHUNK_OVERLAP：分块重叠长度，默认 120。
+RETRIEVAL_TOP_K：默认检索数量，当前为 3。
+RETRIEVAL_SCORE_THRESHOLD：相似度阈值，默认 0.25。
+
+六、常见问题
+1. 文档状态为 FAILED，提示未能提取文本：通常是扫描版 PDF，需要 OCR 或换带文本层的文件。
+2. Embedding 接口返回 404：Base URL 配置错误，应使用 https://dashscope.aliyuncs.com/compatible-mode/v1。
+3. Embedding 维度不一致：更换模型后需同步修改 EMBEDDING_DIMENSION 并重新向量化。
+4. 登录后立即跳回登录页：检查 JWT_SECRET 是否变化，或后端是否重启导致 Cookie 失效。
+5. 端口被占用：执行 bash stop.sh 停止 3000 和 3001 端口。
+6. Redis 未运行：健康检查会显示 Redis down，但不影响前 6 周功能。
+
+七、停止服务
+执行 bash stop.sh 停止前后端。
+执行 bash stop.sh --all 同时停止 PostgreSQL 和 Redis。
+
+八、数据备份
+业务数据位于 PostgreSQL 数据库 rag_knowledge，上传文件位于 storage/uploads。备份时应同时备份数据库和该目录，避免文档记录与文件不一致。

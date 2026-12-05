@@ -1,10 +1,9 @@
-// RAG 智能知识库问答系统 - Prisma Schema
+// 多格式文档知识库问答系统 - Prisma Schema
 // 第 1 周：User
-// 第 2 周：KnowledgeBase（用户认证与知识库管理）
-// 第 3 周：Document（上传、列表、详情、删除与本地存储）
-// 后续按周次逐步补充其余实体：
-// DocumentChunk / DocumentTask / Conversation /
-// ChatMessage / MessageCitation / Feedback
+// 第 2 周：KnowledgeBase
+// 第 3 周：Document（上传与本地存储）
+// 第 4 周：DocumentTask / DocumentChunk（解析、分块、向量化）
+// 第 5—7 周：Conversation / ChatMessage / MessageCitation / Feedback
 
 generator client {
   provider        = "prisma-client-js"
@@ -30,6 +29,18 @@ enum DocumentStatus {
   FAILED
 }
 
+enum TaskStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
@@ -40,6 +51,8 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   knowledgeBases KnowledgeBase[]
+  conversations  Conversation[]
+  feedbacks      Feedback[]
 
   @@map("users")
 }
@@ -53,8 +66,10 @@ model KnowledgeBase {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  documents Document[]
+  owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  documents     Document[]
+  chunks        DocumentChunk[]
+  conversations Conversation[]
 
   // 同一用户下知识库名称不重复，便于前端提示冲突
   @@unique([ownerId, name])
@@ -77,9 +92,118 @@ model Document {
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  knowledgeBase KnowledgeBase @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  knowledgeBase KnowledgeBase    @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  chunks        DocumentChunk[]
+  tasks         DocumentTask[]
+  citations     MessageCitation[]
 
   @@index([knowledgeBaseId, createdAt])
   @@index([knowledgeBaseId, status])
   @@map("documents")
+}
+
+/// 文档处理任务：记录解析、分块、向量化的进度和失败原因
+model DocumentTask {
+  id           String     @id @default(uuid()) @db.Uuid
+  documentId   String     @map("document_id") @db.Uuid
+  status       TaskStatus @default(PENDING)
+  progress     Int        @default(0)
+  errorMessage String?    @map("error_message")
+  attempts     Int        @default(0)
+  startedAt    DateTime?  @map("started_at") @db.Timestamptz(6)
+  finishedAt   DateTime?  @map("finished_at") @db.Timestamptz(6)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+  @@index([status])
+  @@map("document_tasks")
+}
+
+/// 文档分块；embedding 由 SQL migration 创建为 vector(1024)，Prisma 不直接读写
+model DocumentChunk {
+  id              String                      @id @default(uuid()) @db.Uuid
+  documentId      String                      @map("document_id") @db.Uuid
+  knowledgeBaseId String                      @map("knowledge_base_id") @db.Uuid
+  chunkIndex      Int                         @map("chunk_index")
+  content         String                      @db.Text
+  page            Int?
+  metadata        Json?
+  embedding       Unsupported("vector(1024)")?
+  createdAt       DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  document      Document         @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  knowledgeBase KnowledgeBase    @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  citations     MessageCitation[]
+
+  @@unique([documentId, chunkIndex])
+  @@index([knowledgeBaseId])
+  @@map("document_chunks")
+}
+
+model Conversation {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  knowledgeBaseId String?  @map("knowledge_base_id") @db.Uuid
+  title           String
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  knowledgeBase KnowledgeBase? @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  messages      ChatMessage[]
+
+  @@index([userId, updatedAt])
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  role           MessageRole
+  content        String      @db.Text
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  citations    MessageCitation[]
+  feedback     Feedback?
+
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
+}
+
+/// 引用关系：必须能追溯到真实 chunk 和文档，禁止伪造
+model MessageCitation {
+  id         String   @id @default(uuid()) @db.Uuid
+  messageId  String   @map("message_id") @db.Uuid
+  chunkId    String   @map("chunk_id") @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  score      Float
+  quote      String   @db.Text
+  page       Int?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  message  ChatMessage   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  chunk    DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  document Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("message_citations")
+}
+
+model Feedback {
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @unique @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  rating    Int
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("feedbacks")
 }

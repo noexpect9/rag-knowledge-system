@@ -11,7 +11,12 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { AuthUser, Document, PaginatedResult } from '@rag/shared';
+import type {
+  AuthUser,
+  Document,
+  DocumentTask,
+  PaginatedResult,
+} from '@rag/shared';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { DocumentListQueryDto } from './dto/document-list-query.dto';
 import { DocumentsService } from './documents.service';
@@ -55,6 +60,22 @@ export class DocumentsController {
     @Param('id', DOCUMENT_ID_PIPE) id: string,
   ): Promise<Document> {
     return this.documentsService.findOne(user, id);
+  }
+
+  @Post('documents/:id/reprocess')
+  reprocess(
+    @CurrentUser() user: AuthUser,
+    @Param('id', DOCUMENT_ID_PIPE) id: string,
+  ): Promise<{ success: boolean }> {
+    return this.documentsService.reprocess(user, id);
+  }
+
+  @Get('documents/:id/task')
+  findTask(
+    @CurrentUser() user: AuthUser,
+    @Param('id', DOCUMENT_ID_PIPE) id: string,
+  ): Promise<DocumentTask | null> {
+    return this.documentsService.findTask(user, id);
   }
 
   @Delete('documents/:id')

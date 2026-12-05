@@ -15,6 +15,7 @@ import {
   FileText,
   Loader2,
   RefreshCw,
+  RotateCw,
   Search,
   Trash2,
   Upload,
@@ -30,7 +31,7 @@ import { Modal } from '@/components/ui/modal';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { apiDelete, apiGet, apiPostForm } from '@/lib/api';
+import { apiDelete, apiGet, apiPost, apiPostForm } from '@/lib/api';
 
 const PAGE_SIZE = 10;
 const STATUS_OPTIONS = [
@@ -132,6 +133,12 @@ export function DocumentView() {
   }, [knowledgeBaseId, keyword, page, reloadKey, status]);
 
   useEffect(() => {
+    if (!data?.items.some((item) => item.status === 'PROCESSING')) return;
+    const timer = window.setInterval(reload, 3000);
+    return () => window.clearInterval(timer);
+  }, [data, reload]);
+
+  useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(null), 3000);
     return () => window.clearTimeout(timer);
@@ -196,6 +203,18 @@ export function DocumentView() {
       setError(detailError instanceof Error ? detailError.message : '加载文档详情失败');
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const handleReprocess = async (document: Document) => {
+    try {
+      await apiPost(`/documents/${document.id}/reprocess`);
+      setNotice('已重新加入处理队列');
+      reload();
+    } catch (reprocessError) {
+      setError(
+        reprocessError instanceof Error ? reprocessError.message : '重新处理失败',
+      );
     }
   };
 
@@ -273,7 +292,7 @@ export function DocumentView() {
           <TableHeader className="bg-muted/40"><TableRow><TableHead className="px-4">文件名</TableHead><TableHead className="w-28 px-4">大小</TableHead><TableHead className="w-28 px-4">状态</TableHead><TableHead className="w-44 px-4">上传时间</TableHead><TableHead className="w-28 px-4 text-right">操作</TableHead></TableRow></TableHeader>
           <TableBody>
             {loading && Array.from({ length: 4 }).map((_, index) => <TableRow key={index}><TableCell className="px-4 py-4"><Skeleton className="h-4 w-52" /></TableCell><TableCell className="px-4"><Skeleton className="h-4 w-16" /></TableCell><TableCell className="px-4"><Skeleton className="h-5 w-14" /></TableCell><TableCell className="px-4"><Skeleton className="h-4 w-28" /></TableCell><TableCell /></TableRow>)}
-            {!loading && data?.items.map((item) => { const statusMeta = STATUS_META[item.status]; return <TableRow key={item.id}><TableCell className="px-4 py-4"><div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><FileText className="size-4" /></span><div className="min-w-0"><p className="max-w-md truncate font-medium" title={item.originalName}>{item.originalName}</p><p className="mt-0.5 text-xs uppercase text-muted-foreground">{item.extension.replace('.', '')}</p></div></div></TableCell><TableCell className="px-4 text-xs text-muted-foreground">{formatSize(item.size)}</TableCell><TableCell className="px-4"><Badge variant="secondary" className={statusMeta.className}>{statusMeta.label}</Badge></TableCell><TableCell className="px-4 text-xs text-muted-foreground">{formatTime(item.createdAt)}</TableCell><TableCell className="px-4"><div className="flex justify-end gap-1"><Button type="button" variant="ghost" size="icon-sm" onClick={() => void showDetail(item)} aria-label={`查看 ${item.originalName}`} title="查看详情"><Eye className="size-3.5" /></Button><Button type="button" variant="ghost" size="icon-sm" onClick={() => setDeleting(item)} aria-label={`删除 ${item.originalName}`} title="删除" className="hover:bg-destructive/10 hover:text-destructive"><Trash2 className="size-3.5" /></Button></div></TableCell></TableRow>; })}
+            {!loading && data?.items.map((item) => { const statusMeta = STATUS_META[item.status]; return <TableRow key={item.id}><TableCell className="px-4 py-4"><div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><FileText className="size-4" /></span><div className="min-w-0"><p className="max-w-md truncate font-medium" title={item.originalName}>{item.originalName}</p><p className="mt-0.5 text-xs uppercase text-muted-foreground">{item.extension.replace('.', '')}</p></div></div></TableCell><TableCell className="px-4 text-xs text-muted-foreground">{formatSize(item.size)}</TableCell><TableCell className="px-4"><div className="space-y-0.5"><Badge variant="secondary" className={statusMeta.className}>{statusMeta.label}</Badge>{item.status === 'PROCESSING' && item.task ? <p className="text-[10px] text-muted-foreground">{item.task.progress}%</p> : item.chunkCount ? <p className="text-[10px] text-muted-foreground">{item.chunkCount} 块</p> : null}</div></TableCell><TableCell className="px-4 text-xs text-muted-foreground">{formatTime(item.createdAt)}</TableCell><TableCell className="px-4"><div className="flex justify-end gap-1"><Button type="button" variant="ghost" size="icon-sm" onClick={() => void showDetail(item)} aria-label={`查看 ${item.originalName}`} title="查看详情"><Eye className="size-3.5" /></Button><Button type="button" variant="ghost" size="icon-sm" onClick={() => void handleReprocess(item)} disabled={item.status === 'PROCESSING'} aria-label={`重新处理 ${item.originalName}`} title="重新处理"><RotateCw className="size-3.5" /></Button><Button type="button" variant="ghost" size="icon-sm" onClick={() => setDeleting(item)} aria-label={`删除 ${item.originalName}`} title="删除" className="hover:bg-destructive/10 hover:text-destructive"><Trash2 className="size-3.5" /></Button></div></TableCell></TableRow>; })}
           </TableBody>
         </Table>
         {!loading && (!knowledgeBaseId || data?.items.length === 0) && <div className="flex flex-col items-center justify-center px-6 py-16 text-center"><span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground"><FileText className="size-5" /></span><p className="mt-4 text-sm font-medium">{!knowledgeBaseId ? '还没有知识库' : keyword || status ? '没有匹配的文档' : '还没有文档'}</p><p className="mt-1 text-sm text-muted-foreground">{!knowledgeBaseId ? '请先前往知识库页面创建知识库' : keyword || status ? '请调整搜索或筛选条件' : '上传第一个文档开始构建知识库'}</p></div>}
@@ -288,7 +307,7 @@ export function DocumentView() {
       </Modal>
 
       <Modal open={detail !== null} title="文档详情" onClose={() => setDetail(null)}>
-        {detail && <div className="space-y-4 text-sm">{detailLoading && <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />正在刷新详情</div>}<DetailRow label="文件名" value={detail.originalName} /><DetailRow label="知识库" value={knowledgeBases.find((item) => item.id === detail.knowledgeBaseId)?.name ?? detail.knowledgeBaseId} /><DetailRow label="文件类型" value={`${detail.extension.toUpperCase()} · ${detail.mimeType}`} /><DetailRow label="文件大小" value={formatSize(detail.size)} /><DetailRow label="处理状态" value={STATUS_META[detail.status].label} /><DetailRow label="上传时间" value={formatTime(detail.createdAt)} /><DetailRow label="更新时间" value={formatTime(detail.updatedAt)} />{detail.errorMessage && <DetailRow label="错误信息" value={detail.errorMessage} />}</div>}
+        {detail && <div className="space-y-4 text-sm">{detailLoading && <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />正在刷新详情</div>}<DetailRow label="文件名" value={detail.originalName} /><DetailRow label="知识库" value={knowledgeBases.find((item) => item.id === detail.knowledgeBaseId)?.name ?? detail.knowledgeBaseId} /><DetailRow label="文件类型" value={`${detail.extension.toUpperCase()} · ${detail.mimeType}`} /><DetailRow label="文件大小" value={formatSize(detail.size)} /><DetailRow label="处理状态" value={`${STATUS_META[detail.status].label}${detail.task ? ` · ${detail.task.progress}%` : ''}`} /><DetailRow label="分块数量" value={String(detail.chunkCount ?? 0)} /><DetailRow label="上传时间" value={formatTime(detail.createdAt)} /><DetailRow label="更新时间" value={formatTime(detail.updatedAt)} />{detail.errorMessage && <DetailRow label="错误信息" value={detail.errorMessage} />}</div>}
       </Modal>
 
       <ConfirmDialog open={deleting !== null} title="删除文档" description={`确定删除「${deleting?.originalName ?? ''}」吗？文件及其记录将被永久删除，且无法恢复。`} loading={deleteLoading} onClose={() => setDeleting(null)} onConfirm={() => void handleDelete()} />

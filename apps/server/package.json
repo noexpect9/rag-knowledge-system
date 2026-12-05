@@ -1,7 +1,7 @@
 {
   "name": "@rag/server",
   "version": "0.1.0",
-  "description": "RAG 智能知识库问答系统 - 后端服务",
+  "description": "多格式文档知识库问答系统 - 后端服务",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
@@ -36,7 +36,9 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "ioredis": "^5.11.1",
+    "mammoth": "1.10.0",
     "multer": "^2.5.0",
+    "pdf-parse": "1.1.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
@@ -50,6 +52,7 @@
     "@types/jest": "^30.0.0",
     "@types/multer": "^2.3.0",
     "@types/node": "^24.0.0",
+    "@types/pdf-parse": "^1.1.5",
     "@types/supertest": "^7.0.0",
     "dotenv-cli": "^11.1.0",
     "eslint": "^9.18.0",

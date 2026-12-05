@@ -5,6 +5,9 @@ import { AlertCircle, Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { apiPost } from '@/lib/api';
 
 interface LoginFormProps {
@@ -35,7 +38,6 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         email: email.trim(),
         password,
       });
-      // 后端已写入 HttpOnly Cookie，这里只需刷新服务端组件状态
       router.replace(nextPath);
       router.refresh();
     } catch (submitError) {
@@ -57,26 +59,27 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       <div className="mb-8 flex items-center gap-3 lg:hidden">
         <Image
           src="/icons/icon-192.png"
-          alt="智能知识库"
+          alt="多格式知识库"
           width={36}
           height={36}
           priority
           className="size-9 rounded-xl object-cover"
         />
-        <span className="text-base font-semibold">智能知识库</span>
+        <span className="text-base font-semibold">多格式知识库</span>
       </div>
 
-      <h2 className="text-xl font-semibold">登录</h2>
+      <h2 className="text-2xl font-semibold tracking-tight">登录</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         使用管理员分配的账号开始提问
       </p>
 
-      <form onSubmit={(event) => void handleSubmit(event)} className="mt-6 space-y-4">
-        <div>
-          <label htmlFor="email" className="mb-1.5 block text-sm font-medium">
-            邮箱
-          </label>
-          <input
+      <form
+        onSubmit={(event) => void handleSubmit(event)}
+        className="mt-6 space-y-4"
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="email">邮箱</Label>
+          <Input
             id="email"
             type="email"
             autoComplete="username"
@@ -84,16 +87,13 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="name@example.com"
-            className="w-full rounded-md border border-border bg-card px-3 py-2 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary focus:ring-2 focus:ring-primary/15"
           />
         </div>
 
-        <div>
-          <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
-            密码
-          </label>
+        <div className="space-y-1.5">
+          <Label htmlFor="password">密码</Label>
           <div className="relative">
-            <input
+            <Input
               id="password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
@@ -101,60 +101,63 @@ export function LoginForm({ nextPath }: LoginFormProps) {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="请输入密码"
-              className="w-full rounded-md border border-border bg-card py-2 pl-3 pr-10 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary focus:ring-2 focus:ring-primary/15"
+              className="pr-10"
             />
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? '隐藏密码' : '显示密码'}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+              className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
             >
               {showPassword ? (
                 <EyeOff className="size-4" />
               ) : (
                 <Eye className="size-4" />
               )}
-            </button>
+            </Button>
           </div>
         </div>
 
         {error && (
-          <div className="flex items-start gap-2 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger">
+          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <Button type="submit" disabled={submitting} className="h-10 w-full">
           {submitting ? (
             <Loader2 className="size-4 animate-spin" />
           ) : (
             <LogIn className="size-4" />
           )}
           {submitting ? '登录中...' : '登录'}
-        </button>
+        </Button>
       </form>
 
-      <div className="mt-8 rounded-lg border border-dashed border-border p-3">
-        <p className="text-xs font-medium text-muted-foreground">演示账号（本地种子数据）</p>
+      <div className="mt-8 rounded-2xl border border-dashed border-border/80 bg-slate-50/60 p-3.5">
+        <p className="text-xs font-medium text-muted-foreground">
+          演示账号（本地种子数据）
+        </p>
         <div className="mt-2 flex gap-2">
           {DEMO_ACCOUNTS.map((account) => (
-            <button
+            <Button
               key={account.email}
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => fillDemo(account)}
-              className="flex-1 rounded-md border border-border bg-card px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+              className="flex-1 text-xs text-muted-foreground"
             >
               {account.label}
-            </button>
+            </Button>
           ))}
         </div>
         <p className="mt-2 text-[11px] leading-5 text-muted-foreground/80">
-          demo@example.com / Demo@123456 · 管理员 admin@example.com / Admin@123456
+          demo@example.com / Demo@123456 · 管理员 admin@example.com /
+          Admin@123456
         </p>
       </div>
 

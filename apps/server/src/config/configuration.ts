@@ -90,4 +90,14 @@ export default registerAs('app', () => ({
     apiKey: process.env.LLM_API_KEY ?? '',
     model: process.env.LLM_MODEL ?? 'deepseek-chat',
   },
+
+  rag: {
+    chunkSize: toInt('CHUNK_SIZE', 800),
+    chunkOverlap: toInt('CHUNK_OVERLAP', 120),
+    topK: toInt('RETRIEVAL_TOP_K', 3),
+    /** 余弦相似度阈值，低于该值的片段不进入上下文 */
+    scoreThreshold: Number.parseFloat(
+      process.env.RETRIEVAL_SCORE_THRESHOLD ?? '0.25',
+    ),
+  },
 }));

@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'RAG 智能知识库问答系统',
-  description: '基于检索增强生成（RAG）的智能知识库问答系统',
-  applicationName: '智能知识库',
+  title: '多格式文档知识库问答系统',
+  description: '多格式文档知识库问答系统',
+  applicationName: '多格式知识库',
   icons: {
     icon: [
       { url: '/icons/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
