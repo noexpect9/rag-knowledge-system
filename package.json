@@ -1,0 +1,27 @@
+{
+  "name": "rag-knowledge-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "基于检索增强生成（RAG）的智能知识库问答系统",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev:web": "pnpm --filter @rag/web dev",
+    "dev:server": "pnpm --filter @rag/server start:dev",
+    "build": "pnpm --filter @rag/shared build && pnpm --filter @rag/server build && pnpm --filter @rag/web build",
+    "lint": "pnpm -r lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose down",
+    "start:dev": "bash ./start.sh",
+    "start:dev:fast": "bash ./start.sh --skip-deps",
+    "stop:dev": "bash ./stop.sh",
+    "stop:all": "bash ./stop.sh --all"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.2"
+  }
+}

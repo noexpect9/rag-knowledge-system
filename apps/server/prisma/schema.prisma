@@ -1,0 +1,85 @@
+// RAG 智能知识库问答系统 - Prisma Schema
+// 第 1 周：User
+// 第 2 周：KnowledgeBase（用户认证与知识库管理）
+// 第 3 周：Document（上传、列表、详情、删除与本地存储）
+// 后续按周次逐步补充其余实体：
+// DocumentChunk / DocumentTask / Conversation /
+// ChatMessage / MessageCitation / Feedback
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  // pgvector 扩展由 migration 执行 CREATE EXTENSION IF NOT EXISTS "vector"
+  extensions = [vector]
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum DocumentStatus {
+  UPLOADED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  knowledgeBases KnowledgeBase[]
+
+  @@map("users")
+}
+
+/// 知识库：始终归属于某个用户，查询与写入都必须校验归属
+model KnowledgeBase {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  ownerId     String   @map("owner_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  documents Document[]
+
+  // 同一用户下知识库名称不重复，便于前端提示冲突
+  @@unique([ownerId, name])
+  @@index([ownerId, updatedAt])
+  @@map("knowledge_bases")
+}
+
+model Document {
+  id              String         @id @default(uuid()) @db.Uuid
+  knowledgeBaseId String         @map("knowledge_base_id") @db.Uuid
+  originalName    String         @map("original_name")
+  storedName      String         @map("stored_name")
+  storagePath     String         @map("storage_path")
+  mimeType        String         @map("mime_type")
+  extension       String
+  size            BigInt
+  checksum        String
+  status          DocumentStatus @default(UPLOADED)
+  errorMessage    String?        @map("error_message")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  knowledgeBase KnowledgeBase @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+
+  @@index([knowledgeBaseId, createdAt])
+  @@index([knowledgeBaseId, status])
+  @@map("documents")
+}
